@@ -35,6 +35,7 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 from langgraph.types import Command, interrupt
+from pydantic import BaseModel, ValidationError
 
 from .permissions import PermissionPolicy
 from .registry import ToolRegistry
@@ -162,6 +163,26 @@ class Harness:
                 continue
 
             if isinstance(tool, ControlTool) and tool.interrupts:
+                # No pasamos por BaseTool.invoke() en este camino; validá igual
+                # antes de interrumpir el grafo o persistir una cita.
+                schema = tool.args_schema
+                if isinstance(schema, type) and issubclass(schema, BaseModel):
+                    try:
+                        args = schema.model_validate(args).model_dump()
+                    except ValidationError as exc:
+                        details = "; ".join(
+                            f"{'.'.join(map(str, err['loc'])) or 'args'}: {err['msg']}"
+                            for err in exc.errors(include_input=False, include_url=False)
+                        )
+                        results.append(ToolMessage(
+                            content=tool.error(
+                                f"argumentos inválidos para '{tool.name}': {details}.",
+                                "Corregí los argumentos y reintentá.",
+                            ),
+                            tool_call_id=tool_id,
+                            name=tool.name,
+                        ))
+                        continue
                 payload = tool.interrupt_payload(**args)
                 payload["tool_call_id"] = tool_id
                 interrupt(payload)
