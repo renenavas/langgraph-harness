@@ -297,10 +297,19 @@ class Harness:
     @staticmethod
     def _estimate_tokens(messages: Sequence[BaseMessage]) -> int:
         """Estimación barata (~4 chars/token) para decidir cuándo resumir, sin llamar a la API."""
-        chars = sum(
-            len(m.content) if isinstance(m.content, str) else len(str(m.content))
-            for m in messages
-        )
+        chars = 0
+        for m in messages:
+            chars += len(str(m.content))
+            if not isinstance(m, AIMessage) or not m.tool_calls:
+                continue
+            # Anthropic puede incluir la misma llamada en content y en tool_calls.
+            blocks = m.content if isinstance(m.content, list) else []
+            included = {
+                block["id"] for block in blocks
+                if isinstance(block, dict) and block.get("type") in ("tool_use", "tool_call")
+                and isinstance(block.get("id"), str)
+            }
+            chars += sum(len(str(call)) for call in m.tool_calls if call.get("id") not in included)
         return chars // 4
 
     @staticmethod

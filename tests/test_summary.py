@@ -71,3 +71,20 @@ def test_render_transcript_roles_and_tool_calls():
     assert "User: leé el archivo" in out
     assert "Assistant: ok «llama: Read({'file_path': '/x'})»" in out
     assert "Tool[Read]: contenido" in out
+
+
+def test_estimate_tokens_includes_tool_call_arguments():
+    msg = AIMessage(
+        content="",
+        tool_calls=[{"name": "Write", "args": {"content": "x" * 4000}, "id": "1", "type": "tool_call"}],
+    )
+    assert Harness._estimate_tokens([msg]) >= 1000
+
+
+def test_estimate_tokens_does_not_count_anthropic_tool_use_twice():
+    args = {"content": "x" * 4000}
+    msg = AIMessage(
+        content=[{"type": "tool_use", "name": "Write", "input": args, "id": "1"}],
+        tool_calls=[{"name": "Write", "args": args, "id": "1", "type": "tool_call"}],
+    )
+    assert Harness._estimate_tokens([msg]) == len(str(msg.content)) // 4
