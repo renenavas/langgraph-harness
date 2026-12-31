@@ -148,7 +148,9 @@ class SearchInFileTool(FileSystemTool):
             cmd.append("-r")
             if glob:
                 cmd.append(f"--include={glob}")
-        cmd += [pattern, str(target)]
+        # grep interpreta "-" como stdin incluso después de "--".
+        target_arg = "./-" if target == Path("-") else str(target)
+        cmd += ["--", pattern, target_arg]
         result = subprocess.run(cmd, capture_output=True, text=True)
 
         if result.returncode == 1:

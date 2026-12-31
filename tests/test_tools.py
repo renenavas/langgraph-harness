@@ -112,6 +112,28 @@ def test_search_not_found(sample):
     assert "No se encontró" in out
 
 
+@pytest.mark.parametrize("pattern,use_regex", [("--flag", False), ("--fl[a]g", True)])
+def test_search_pattern_starting_with_dash(tmp_path, pattern, use_regex):
+    sample = tmp_path / "flags.txt"
+    sample.write_text("unrelated\n--flag=value\n", encoding="utf-8")
+    out = SearchInFileTool().invoke({
+        "path": str(sample), "pattern": pattern,
+        "use_regex": use_regex, "context_lines": 0,
+    })
+    assert "2:--flag=value" in out
+    assert "unrelated" not in out
+
+
+@pytest.mark.parametrize("filename", ["-flags.txt", "-"])
+def test_search_relative_path_starting_with_dash(tmp_path, monkeypatch, filename):
+    monkeypatch.chdir(tmp_path)
+    Path(filename).write_text("flag=value\n", encoding="utf-8")
+    out = SearchInFileTool().invoke({
+        "path": filename, "pattern": "flag", "context_lines": 0,
+    })
+    assert "1:flag=value" in out
+
+
 def test_search_recursive_in_dir(tmp_path):
     (tmp_path / "a.txt").write_text("hola mundo\n", encoding="utf-8")
     sub = tmp_path / "sub"
